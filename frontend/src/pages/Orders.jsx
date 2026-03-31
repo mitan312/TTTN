@@ -9,7 +9,7 @@ import {
   Nav,
 } from "react-bootstrap";
 import { useUser } from "../context/UserContext";
-import { db } from "../config/Firebase";
+import { db } from "../firebase";
 import {
   collection,
   query,
@@ -31,27 +31,29 @@ export default function Orders() {
   //  Lấy đơn hàng từ Firestore
   useEffect(() => {
     const fetchOrders = async () => {
-      if (!user) return setFetching(false); // chưa đăng nhập
+  if (!user) return setFetching(false);
 
-      try {
-        setFetching(true);
-        const q = query(
-          collection(db, "Orders"),
-          where("userID", "==", user.uid),
-          orderBy("createdAt", "desc")
-        );
-        const querySnapshot = await getDocs(q);
-        const data = querySnapshot.docs.map((doc) => ({
-          id: doc.id,
-          ...doc.data(),
-        }));
-        setOrders(data);
-      } catch (err) {
-        console.error("Lỗi khi truy vấn đơn hàng:", err);
-      } finally {
-        setFetching(false);
-      }
-    };
+  try {
+    setFetching(true);
+
+    const q = query(collection(db, "Orders"));
+    const querySnapshot = await getDocs(q);
+
+    const data = querySnapshot.docs
+      .map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      }))
+      .filter((o) => o.userID === user.uid || o.isGuest);
+
+    setOrders(data);
+
+  } catch (err) {
+    console.error("Lỗi khi truy vấn đơn hàng:", err);
+  } finally {
+    setFetching(false);
+  }
+};
 
     fetchOrders();
   }, [user]);

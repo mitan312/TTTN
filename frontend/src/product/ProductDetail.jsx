@@ -1,122 +1,132 @@
 import React, { useEffect, useState } from "react";
-import { useParams , useNavigate } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { Container, Row, Col, Button, Form } from "react-bootstrap";
 import axios from "axios";
 import "../style/ProductDetail.css";
 import { addToCart } from "../utils/cartUtils";
 import { useCart } from "../context/cartContext";
 import toast from "react-hot-toast";
+import Product360 from "../components/Product360";
 
 export default function ProductDetail() {
   const { id } = useParams();
+  const navigate = useNavigate();
+
   const [product, setProduct] = useState(null);
   const [mainImage, setMainImage] = useState("");
   const [quantity, setQuantity] = useState(1);
+
   const { refreshCartCount } = useCart();
 
-  // Hàm hiển thị chuỗi có fallback
-  const show = (v) => (v && v.trim() !== "" ? v : "Chưa cập nhật");
-  const navigate = useNavigate();
+  const show = (v) => (v && v.toString().trim() !== "" ? v : "Chưa cập nhật");
 
-
+  // ===== LOAD PRODUCT =====
   useEffect(() => {
     const fetchProduct = async () => {
       try {
-        const res = await axios.get("http://localhost:5000/api/products");
-        const found = res.data.find((p) => p.id === id);
-        if (found) {
-          setProduct(found);
-          if (found.images?.length > 0) setMainImage(found.images[0]);
-        } else {
-          setProduct({});
-        }
+        const res = await axios.get(
+          `http://localhost:5000/api/products/${id}`
+        );
+
+        const data = res.data;
+
+        setProduct(data);
+        setMainImage(data.image || "");
       } catch (err) {
-        console.error(" Lỗi khi tải chi tiết sản phẩm:", err);
+        console.error("Lỗi khi tải chi tiết sản phẩm:", err);
       }
     };
+
     fetchProduct();
   }, [id]);
 
-  const handleThumbClick = (img) => {
-    // Hiệu ứng mờ nhẹ khi đổi ảnh
-    const main = document.querySelector(".main-img");
-    if (main) {
-      main.classList.add("fade");
-      setTimeout(() => {
-        setMainImage(img);
-        main.classList.remove("fade");
-      }, 100);
-    } else {
-      setMainImage(img);
+  // ===== ADD TO CART =====
+  const handleAddToCart = () => {
+    if ((product.quantity ?? 0) === 0) {
+      toast.error("Sản phẩm đã hết hàng!");
+      return;
     }
+
+    addToCart(product, quantity);
+    refreshCartCount();
+    toast.success("🛒 Đã thêm vào giỏ hàng!");
   };
 
-  // Thêm vào giỏ hàng
-  const handleAddToCart = () => {
-    addToCart(product, quantity);
-    refreshCartCount(); 
-    toast.success("🛒 Đã thêm vào giỏ hàng!");
-    };
-
-    const handleBuyNow = () => {
+  // ===== BUY NOW =====
+  const handleBuyNow = () => {
     if (!product) return;
 
-    const buyNowItem = [{
-      ...product,
-      quantity: parseInt(quantity),
-    }];
+    if ((product.quantity ?? 0) === 0) {
+      toast.error("Sản phẩm đã hết hàng!");
+      return;
+    }
 
-    // Ghi tạm vào localStorage để Checkout đọc được
+    const buyNowItem = [
+      {
+        ...product,
+        quantity: parseInt(quantity),
+      },
+    ];
+
     localStorage.setItem("checkout_cart", JSON.stringify(buyNowItem));
-
-    // Chuyển hướng sang trang checkout
     navigate("/pages/checkout");
   };
 
-
   if (!product)
-    return <p className="text-center text-muted py-5">Đang tải chi tiết...</p>;
+    return (
+      <p className="text-center text-muted py-5">
+        Đang tải chi tiết...
+      </p>
+    );
+
+  const stock = product.quantity ?? 0; // 🔥 số lượng kho
 
   return (
     <div className="product-detail py-4">
       <Container>
-        {/* ====== PHẦN TRÊN: ẢNH + THÔNG TIN ====== */}
         <Row className="g-4">
+
+          {/* ===== IMAGE ===== */}
           <Col md={6}>
             <div className="product-gallery">
+
               <img
                 src={mainImage || "/images/no-image.png"}
                 alt={show(product.name)}
                 className="main-img img-fluid rounded"
               />
 
-              <div className="thumb-list d-flex mt-3 gap-2 flex-wrap">
-                {product.images?.length > 0 ? (
-                  product.images.map((img, i) => (
-                    <img
-                      key={i}
-                      src={img}
-                      alt={`Ảnh ${i + 1}`}
-                      onClick={() => handleThumbClick(img)}
-                      className={`thumb-item ${
-                        mainImage === img ? "active" : ""
-                      }`}
-                    />
-                  ))
+              <div className="thumb-list d-flex mt-3 gap-2">
+                {product.image ? (
+                  <img
+                    src={product.image}
+                    alt="thumb"
+                    className="thumb-item active"
+                    style={{ width: "80px", cursor: "pointer" }}
+                    onClick={() => setMainImage(product.image)}
+                  />
                 ) : (
-                  <>
-                    <div className="thumb-placeholder">Chưa có ảnh</div>
-                    <div className="thumb-placeholder"></div>
-                    <div className="thumb-placeholder"></div>
-                  </>
+                  <div className="thumb-placeholder">
+                    Chưa có ảnh
+                  </div>
                 )}
               </div>
+
+              <div className="mt-4">
+                <h6 className="fw-bold">Xem sản phẩm 360°</h6>
+                <Product360 src="/videos/ip17maxcam.mp4" />
+              </div>
+
             </div>
           </Col>
 
+          {/* ===== INFO ===== */}
           <Col md={6}>
             <div className="product-info">
-              <h4 className="product-title">{show(product.name)}</h4>
+
+              <h4 className="product-title">
+                {show(product.name)}
+              </h4>
 
               <div className="rating-line mb-2">
                 <span className="stars">★★★★★</span>
@@ -131,53 +141,74 @@ export default function ProductDetail() {
                     {product.price.toLocaleString("vi-VN")}đ
                   </span>
                 ) : (
-                  <span className="price text-muted">Chưa cập nhật</span>
+                  <span className="price text-muted">
+                    Chưa cập nhật
+                  </span>
                 )}
               </div>
 
+              {/* ===== META ===== */}
               <ul className="product-meta mt-3">
                 <li>
-                  <strong>Mã sản phẩm:</strong>{" "}
-                  {show(product.id || "Đang cập nhật")}
+                  <strong>Mã sản phẩm:</strong> {show(product.id)}
                 </li>
+
+                {/* 🔥 HIỂN THỊ SỐ LƯỢNG */}
                 <li>
                   <strong>Tình trạng:</strong>{" "}
-                  {show(product.status || "Còn hàng")}
+                  {stock > 0 ? (
+                    <span style={{ color: "green", fontWeight: "bold" }}>
+                      Còn hàng ({stock})
+                    </span>
+                  ) : (
+                    <span style={{ color: "red", fontWeight: "bold" }}>
+                      Hết hàng
+                    </span>
+                  )}
                 </li>
+
                 <li>
                   <strong>Danh mục:</strong> {show(product.category)}
                 </li>
               </ul>
 
+              {/* ===== ATTR ===== */}
               <div className="product-attrs mt-3">
-                <p>
-                  <strong>Màu sắc:</strong> {show(product.color)}
-                </p>
-                <p>
-                  <strong>Chất liệu:</strong> {show(product.material)}
-                </p>
-                <p>
-                  <strong>Kích thước:</strong> {show(product.size)}
-                </p>
+                <p><strong>Màu sắc:</strong> {show(product.color)}</p>
+                <p><strong>Chất liệu:</strong> {show(product.material)}</p>
+                <p><strong>Kích thước:</strong> {show(product.size)}</p>
               </div>
 
-              {/* ==== SỐ LƯỢNG + BUTTON ==== */}
+              {/* ===== QUANTITY INPUT ===== */}
               <div className="d-flex align-items-center mt-3">
                 <span className="me-2 fw-semibold">Số lượng:</span>
                 <Form.Control
                   type="number"
                   min="1"
+                  max={stock || 1} // 🔥 giới hạn theo kho
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
                   style={{ width: "90px" }}
                 />
               </div>
 
+              {/* ===== BUTTON ===== */}
               <div className="mt-4 d-flex gap-3">
-                <Button variant="danger" className="btn-cart flex-fill" onClick={handleAddToCart}>
+                <Button
+                  variant="danger"
+                  className="btn-cart flex-fill"
+                  onClick={handleAddToCart}
+                  disabled={stock === 0} // 🔥 disable nếu hết
+                >
                   🛒 Thêm vào giỏ
                 </Button>
-                <Button variant="success" className="btn-buy flex-fill" onClick={handleBuyNow}>
+
+                <Button
+                  variant="success"
+                  className="btn-buy flex-fill"
+                  onClick={handleBuyNow}
+                  disabled={stock === 0}
+                >
                   ⚡ Mua ngay
                 </Button>
               </div>
@@ -186,11 +217,13 @@ export default function ProductDetail() {
                 <p>🚚 Giao hàng tận nơi – Kiểm tra hàng trước khi thanh toán</p>
                 <p>💳 Hỗ trợ thanh toán chuyển khoản / COD toàn quốc</p>
               </div>
+
             </div>
           </Col>
+
         </Row>
 
-        {/* ====== MÔ TẢ + CHÍNH SÁCH ====== */}
+        {/* ===== DESCRIPTION ===== */}
         <Row className="mt-5">
           <Col md={8}>
             <div className="product-desc">
@@ -209,13 +242,14 @@ export default function ProductDetail() {
               <h6>Chính sách & Hỗ trợ</h6>
               <ul>
                 <li>✅ Giao hàng toàn quốc</li>
-                <li>✅ Đổi trả trong 7 ngày nếu lỗi sản phẩm</li>
-                <li>✅ Sản phẩm chất lượng chính hãng</li>
+                <li>✅ Đổi trả 7 ngày nếu lỗi</li>
+                <li>✅ Hàng chính hãng</li>
                 <li>✅ Tư vấn nhiệt tình</li>
               </ul>
             </div>
           </Col>
         </Row>
+
       </Container>
     </div>
   );

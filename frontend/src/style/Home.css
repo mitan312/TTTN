@@ -118,3 +118,79 @@
   }
 }
 
+/* ===== FIX COMPARE SIDEBAR ===== */
+/* ===== SO SÁNH = DANH MỤC ===== */
+.compare-sidebar {
+  border-radius: 10px;
+
+  min-width: 270px;      /* 🔥 giống sidebar */
+  max-width: 280px;      /* 🔥 giống sidebar */
+  width: 100%;
+
+  background: #fff;
+  margin-right: 25px;    /* 🔥 giống sidebar */
+  margin-top: 15px;
+
+  padding: 14px 18px;
+
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+/* tiêu đề */
+.compare-sidebar h6 {
+  color: #dc3545;
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin-bottom: 12px;
+  text-transform: uppercase;
+}
+
+/* item */
+.compare-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+/* tên */
+.compare-name {
+  font-size: 0.9rem;
+  color: #333;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* nút x */
+.compare-item button {
+  background: none;
+  border: none;
+  color: red;
+  cursor: pointer;
+}
+
+/* nút chính */
+.compare-btn-main {
+  width: 100%;
+  background: #dc3545;
+  color: white;
+  border: none;
+  padding: 7px;
+  margin-top: 10px;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+/* nút clear */
+.clear-btn {
+  width: 100%;
+  background: gray;
+  color: white;
+  border: none;
+  padding: 6px;
+  margin-top: 5px;
+  cursor: pointer;
+  border-radius: 6px;
+}

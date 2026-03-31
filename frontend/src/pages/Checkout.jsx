@@ -4,7 +4,7 @@ import { Form, Button, Card, Row, Col, Spinner } from "react-bootstrap";
 import { getProvinces, getCommunes } from "../API/Vietnam";
 import { useNavigate } from "react-router-dom";
 import { useUser } from "../context/UserContext";
-import { db } from "../config/Firebase";
+import { db } from "../firebase";
 import { doc, getDoc } from "firebase/firestore";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -12,15 +12,17 @@ import "../style/Checkout.css";
 
 export default function Checkout() {
   const [form, setForm] = useState({
-    fullname: "",
-    phone: "",
-    email: "",
-    address: "",
-    province: "",
-    commune: "",
-    note: "",
-    payment: "cod",
-  });
+  fullname: "",
+  phone: "",
+  email: "",
+  address: "",
+  province: "",
+  provinceCode: "",   // 🔥 thêm
+  commune: "",
+  communeCode: "",    // 🔥 thêm
+  note: "",
+  payment: "cod",
+});
   const [cart, setCart] = useState([]);
   const [total, setTotal] = useState(0);
   const [provinces, setProvinces] = useState([]);
@@ -90,7 +92,7 @@ export default function Checkout() {
             email: user.email || "",
           }));
         }
-      } catch (err) {
+        } catch (err) {
         console.error("🔥 Lỗi khi load thông tin người dùng:", err);
       }
     };
@@ -103,13 +105,13 @@ export default function Checkout() {
     const code = e.target.value;
     const selected = provinces.find((p) => p.code === code);
 
-    setForm({
-      ...form,
-      province: selected ? selected.name : "",
-      commune: "",
-      provinceCode: code,
-      communeCode: "",
-    });
+   setForm((prev) => ({
+  ...prev,
+  province: selected ? selected.name : "",
+  provinceCode: code,
+  commune: "",
+  communeCode: "",
+}));
 
     if (!code) return setCommunes([]);
     const data = await getCommunes(code);
@@ -151,47 +153,92 @@ export default function Checkout() {
     bankInfo.accountName
   )}`;
 
-  //  Submit đơn hàng
   const handleSubmit = async (e) => {
-    e.preventDefault();
+  e.preventDefault();
 
-    if (!form.fullname || !form.phone || !form.address || !form.province) {
-      toast.error("Vui lòng điền đầy đủ thông tin giao hàng!");
+  // 🔥 VALIDATE TRƯỚC
+  if (!form.fullname || !form.phone || !form.address || !form.province) {
+    toast.error("Vui lòng điền đầy đủ thông tin giao hàng!");
+    return;
+  }
+
+  // ================= PAYPAL =================
+  if (form.payment === "paypal") {
+    try {
+      localStorage.setItem("checkout_cart", JSON.stringify(cart));
+
+      localStorage.setItem("checkout_info", JSON.stringify({
+        fullname: form.fullname,
+        email: form.email,
+        phone: form.phone,
+        address: form.address + ", " + form.commune + ", " + form.province,
+      }));
+
+      const res = await fetch("http://localhost:5000/api/paypal/create-order", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ amount: total + 30000 }),
+      });
+
+      if (!res.ok) {
+        console.error("❌ API lỗi:", res.status);
+        toast.error("Lỗi PayPal!");
+        return;
+      }
+
+      const data = await res.json();
+
+      if (data.url) {
+        window.location.href = data.url;
+        return;
+      }
+
+    } catch (err) {
+      console.error("PayPal error:", err);
+      toast.error("Lỗi PayPal!");
       return;
     }
+  }
 
-    const orderData = {
-      ...form,
-      items: cart,
-      total,
-      orderId,
-      status: "Chờ xử lý",
-      createdAt: new Date().toISOString(),
-      paymentStatus: "Chưa thanh toán",
-    };
-
-    if (user) {
-      orderData.userID = user.uid;
-      orderData.role = "Customer";
-      orderData.isGuest = false;
-    } else {
-      orderData.role = "Guest";
-      orderData.isGuest = true;
-    }
-
-    try {
-      await axios.post("http://localhost:5000/api/orders", orderData);
-      toast.success("Đặt hàng thành công!");
-      localStorage.removeItem("checkout_cart");
-      localStorage.removeItem("wehome_cart");
-      // Phát sự kiện tùy chỉnh để cập nhật cartCount trong Header
-      window.dispatchEvent(new Event("cartUpdated"));
-      navigate("/thankyou", { state: { orderId } });
-    } catch (err) {
-      console.error(" Lỗi khi gửi đơn hàng:", err);
-      toast.error("Không thể đặt hàng, vui lòng thử lại!");
-    }
+  // ================= COD / BANK =================
+  const orderData = {
+    ...form,
+    items: cart,
+    total,
+    orderId,
+    status: "Chờ xử lý",
+    createdAt: new Date().toISOString(),
+    paymentStatus: form.payment === "paypal" ? "Đã thanh toán" : "Chưa thanh toán",
   };
+
+  if (user) {
+    orderData.userID = user.uid;
+    orderData.role = "Customer";
+    orderData.isGuest = false;
+  } else {
+    orderData.role = "Guest";
+    orderData.isGuest = true;
+  }
+
+  try {
+    await axios.post("http://localhost:5000/api/orders", orderData);
+
+    toast.success("Đặt hàng thành công!");
+
+    localStorage.removeItem("checkout_cart");
+    localStorage.removeItem("berrygold_cart"); // 🔥 FIX
+
+    window.dispatchEvent(new Event("cartUpdated"));
+
+    navigate("/thankyou", { state: { orderId } });
+
+  } catch (err) {
+    console.error(err);
+    toast.error("Không thể đặt hàng!");
+  }
+};
 
   return (
     <div className="checkout-page container py-4">
@@ -321,12 +368,22 @@ export default function Checkout() {
                       className="mb-2"
                     />
 
+                   <Form.Check
+                     type="radio"
+                     id="payment-bank"
+                     label="Chuyển khoản ngân hàng"
+                     value="bank"
+                     checked={form.payment === "bank"}
+                     onChange={handlePaymentChange}
+                     className="mb-2"
+                     />
+
                     <Form.Check
                       type="radio"
-                      id="payment-bank"
-                      label="Chuyển khoản ngân hàng"
-                      value="bank"
-                      checked={form.payment === "bank"}
+                      id="payment-paypal"
+                      label="Thanh toán bằng PayPal"
+                      value="paypal"
+                      checked={form.payment === "paypal"}
                       onChange={handlePaymentChange}
                       className="mb-2"
                     />

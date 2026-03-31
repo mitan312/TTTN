@@ -20,7 +20,7 @@ export default function ThankYou() {
           Đặt hàng thành công!
         </h2>
         <p className="text-muted mb-3">
-          Cảm ơn bạn đã mua sắm tại <strong>WeHome</strong> 
+          Cảm ơn bạn đã mua sắm tại <strong>BERRYGOLD</strong> 
         </p>
 
         <div className="d-flex justify-content-center gap-3">

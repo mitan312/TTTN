@@ -110,14 +110,13 @@ router.patch("/:id/status", async (req, res) => {
 
     // Nếu trạng thái là "Hoàn thành" → cập nhật luôn thanh toán
     if (status === "Hoàn thành") {
-      updateData.paymentStatus = "Đã thanh toán"; // 💰 Thanh toán hoàn tất
+      updateData.paymentStatus = "Đã thanh toán"; // Thanh toán hoàn tất
       updateData.shipping = {
         ...(data.shipping || {}),
         currentStatus: "delivered",
         deliveredAt: new Date().toISOString(),
       };
     }
-
     // Nếu trạng thái là "Đang giao" → cập nhật shipping đang vận chuyển
     if (status === "Đang giao") {
       updateData.shipping = {
@@ -193,9 +192,57 @@ router.patch("/:id/shipping", async (req, res) => {
       status: "Đang giao",
     });
   } catch (err) {
-    console.error("🔥 Lỗi khi tạo đơn vận chuyển:", err);
+    console.error("Lỗi khi tạo đơn vận chuyển:", err);
     res.status(500).json({ message: "Server error", error: err.message });
   }
 });
+// ===== PAYPAL SUCCESS =====
+router.post("/paypal-success", async (req, res) => {
+  try {
+    const { token, payerId, cart, info } = req.body;
 
+    if (!cart || cart.length === 0) {
+      return res.status(400).json({ message: "Giỏ hàng trống." });
+    }
+
+    const total = cart.reduce((sum, item) => {
+      return sum + item.price * item.quantity;
+    }, 0);
+
+    const newOrder = {
+  userID: null,
+  role: "Guest", // 🔥 FIX
+  fullname: info?.fullname || info?.email || "Khách PayPal",
+  phone: info?.phone || "",
+  email: info?.email || "",
+  address: info?.address || "Thanh toán qua PayPal",
+  province: "",
+  commune: "",
+  note: "",
+  payment: "paypal",
+  paymentStatus: "Đã thanh toán",
+  items: cart,
+  total,
+  orderId: "PP_" + Date.now(),
+  status: "Chờ xử lý",
+  createdAt: new Date().toISOString(),
+  isGuest: true,
+
+  paypal: {
+    token,
+    payerId,
+  },
+};
+    const docRef = await addDoc(collection(db, "Orders"), newOrder);
+
+    res.status(201).json({
+      message: "Thanh toán PayPal thành công!",
+      id: docRef.id,
+      order: newOrder,
+    });
+  } catch (err) {
+    console.error("❌ PayPal save error:", err);
+    res.status(500).json({ message: "Server error", error: err.message });
+  }
+});
 export default router;

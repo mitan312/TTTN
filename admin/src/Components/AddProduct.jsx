@@ -1,37 +1,39 @@
 import React, { useState, useEffect } from "react";
 import toast from "react-hot-toast";
 import "../Style/AddProduct.css";
+import { addProduct, updateProduct } from "../services/productService";
 
-const AddProduct = ({ onSave, onClose, product }) => {
+const AddProduct = ({ onClose, product }) => {
   const isEdit = !!product;
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const categories = [
-    "Thiết bị nhà bếp",
-    "Máy lọc không khí",
-    "Đèn & chiếu sáng",
-    "Dụng cụ vệ sinh",
-    "Đồ dùng phòng tắm",
-    "Đồ điện gia dụng nhỏ",
-    "Chăm sóc cá nhân",
-    "Thiết bị giặt sấy",
-    "Gia dụng thông minh",
-    "Nội thất & trang trí",
-  ];
+  const categories = {
+    "Điện thoại, Tablet": "phone-tablet",
+    Laptop: "laptop",
+    "Âm thanh": "audio",
+    "Đồng hồ": "watch",
+    "Phụ kiện": "accessories",
+    Tivi: "tv-appliance",
+    "Hàng cũ": "used-goods",
+    "Khuyến mãi": "promotion",
+  };
 
   const [formData, setFormData] = useState({
     id: "",
     name: "",
     category: "",
     price: "",
+    quantity: "", // 🔥 thêm số lượng
     description: "",
+    ram: "",
+    chip: "",
+    storage: "",
     color: "",
     material: "",
     size: "",
-    images: [],
+    image: "",
   });
 
-  // Khi chỉnh sửa hoặc thêm mới
   useEffect(() => {
     if (isEdit && product) {
       setFormData({
@@ -39,23 +41,15 @@ const AddProduct = ({ onSave, onClose, product }) => {
         name: product.name || "",
         category: product.category || "",
         price: product.price || "",
+        quantity: product.quantity || "", // 🔥 load khi edit
         description: product.description || "",
+        ram: product.ram || "",
+        chip: product.chip || "",
+        storage: product.storage || "",
         color: product.color || "",
         material: product.material || "",
         size: product.size || "",
-        images: product.images || [],
-      });
-    } else {
-      setFormData({
-        id: "",
-        name: "",
-        category: "",
-        price: "",
-        description: "",
-        color: "",
-        material: "",
-        size: "",
-        images: [],
+        image: product.image || "",
       });
     }
   }, [isEdit, product]);
@@ -65,131 +59,112 @@ const AddProduct = ({ onSave, onClose, product }) => {
     setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleImageChange = (e) => {
-    const files = Array.from(e.target.files);
-    const fileData = files.map((file) => ({
-      file,
-      preview: URL.createObjectURL(file),
-    }));
-    setFormData((prev) => ({ ...prev, images: fileData }));
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (isSubmitting) return;
+
+    if (!formData.ram || !formData.chip || !formData.storage) {
+      toast.error("Nhập đủ RAM / Chip / Bộ nhớ");
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
-      await onSave?.(formData);
-      toast.success(isEdit ? " Cập nhật sản phẩm thành công" : " Thêm sản phẩm thành công");
-      setTimeout(() => onClose?.(), 500);
-    } catch (error) {
-      toast.error(" Lưu thất bại, vui lòng thử lại");
-      console.error(" Lỗi khi lưu sản phẩm:", error);
+      const data = {
+        name: formData.name,
+        category: formData.category,
+        price: formData.price,
+        quantity: formData.quantity, // 🔥 gửi lên backend
+        description: formData.description,
+
+        ram: formData.ram,
+        chip: formData.chip,
+        storage: formData.storage,
+
+        color: formData.color,
+        material: formData.material,
+        size: formData.size,
+
+        image: formData.image,
+      };
+
+      console.log("SAVE:", data);
+
+      if (isEdit && formData.id) {
+        await updateProduct(formData.id, data);
+        toast.success("Cập nhật thành công");
+      } else {
+        await addProduct(data);
+        toast.success("Thêm thành công");
+      }
+
+      onClose();
+    } catch (err) {
+      console.error(err);
+      toast.error("Lỗi lưu");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="add-product-container">
-      <div className="add-product-form">
-        <h2>{isEdit ? "Chỉnh sửa sản phẩm" : "Thêm sản phẩm mới"}</h2>
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+        <h2>{isEdit ? "Chỉnh sửa" : "Thêm sản phẩm"}</h2>
+
         <form onSubmit={handleSubmit}>
-           <div className="form-left">
-          {/* Firestore ID */}
-          <label>Mã sản phẩm (ID Firestore)</label>
-          <input
-            type="text"
-            name="id"
-            value={formData.id || "Sẽ được tạo sau khi lưu"}
-            readOnly
-            className="readonly-input"
-          />
+          <div className="form-left">
+            <input name="name" placeholder="Tên" value={formData.name} onChange={handleChange} />
 
-          {/* Tên sản phẩm */}
-          <label>Tên sản phẩm</label>
-          <input name="name" value={formData.name} onChange={handleChange} required />
+            <select name="category" value={formData.category} onChange={handleChange}>
+              <option value="">Danh mục</option>
+              {Object.entries(categories).map(([n, s]) => (
+                <option key={s} value={s}>{n}</option>
+              ))}
+            </select>
 
-          {/* Danh mục */}
-          <label>Danh mục</label>
-          <select name="category" value={formData.category} onChange={handleChange} required>
-            <option value="">-- Chọn danh mục --</option>
-            {categories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat}
-              </option>
-            ))}
-          </select>
+            <input type="number" name="price" placeholder="Giá" value={formData.price} onChange={handleChange} />
 
-          {/* Giá */}
-          <label>Giá (VNĐ)</label>
-          <input
-            type="number"
-            name="price"
-            value={formData.price}
-            onChange={handleChange}
-            min="0"
-            required
-          />
+            {/* 🔥 Ô SỐ LƯỢNG */}
+            <input
+              type="number"
+              name="quantity"
+              placeholder="Số lượng"
+              value={formData.quantity}
+              onChange={handleChange}
+            />
 
-          {/* 🔹 Màu sắc */}
-          <label>Màu sắc</label>
-          <input
-            type="text"
-            name="color"
-            placeholder="VD: Trắng, Đen, Xám..."
-            value={formData.color}
-            onChange={handleChange}
-          />
+            <input name="ram" placeholder="RAM" value={formData.ram} onChange={handleChange} />
+            <input name="chip" placeholder="Chip" value={formData.chip} onChange={handleChange} />
+            <input name="storage" placeholder="Bộ nhớ" value={formData.storage} onChange={handleChange} />
 
-          {/* 🔹 Chất liệu */}
-          <label>Chất liệu</label>
-          <input
-            type="text"
-            name="material"
-            placeholder="VD: Inox, Nhựa ABS, Gỗ, ..."
-            value={formData.material}
-            onChange={handleChange}
-          />
-
-          {/* 🔹 Kích thước */}
-          <label>Kích thước</label>
-          <input
-            type="text"
-            name="size"
-            placeholder="VD: 30x40cm, 15x20x10cm..."
-            value={formData.size}
-            onChange={handleChange}
-          />
-        </div>
+            <input name="color" placeholder="Màu sắc" value={formData.color} onChange={handleChange} />
+            <input name="material" placeholder="Chất liệu" value={formData.material} onChange={handleChange} />
+            <input name="size" placeholder="Kích thước" value={formData.size} onChange={handleChange} />
+          </div>
 
           <div className="form-right">
-          {/* Mô tả */}
-          <label>Mô tả</label>
-          <textarea name="description" value={formData.description} onChange={handleChange} required />
+            <textarea name="description" placeholder="Mô tả" value={formData.description} onChange={handleChange} />
 
-          {/* Hình ảnh */}
-          <label>Hình ảnh</label>
-          <input type="file" multiple accept="image/*" onChange={handleImageChange} />
-          <div className="preview-images">
-            {(formData.images || []).map((img, index) => {
-              const src = typeof img === "string" ? img : img.preview;
-              return <img key={index} src={src} alt={`preview-${index}`} />;
-            })}
-          </div>
+            <input
+              name="image"
+              placeholder="Link ảnh (https://...)"
+              value={formData.image}
+              onChange={handleChange}
+            />
 
-          {/* Nút */}
-          <div className="form-actions">
-            <button type="submit" disabled={isSubmitting}>
-              {isSubmitting
-                ? "Đang xử lý..."
-                : isEdit
-                ? "Cập nhật"
-                : "Thêm sản phẩm"}
+            {formData.image && (
+              <img
+                src={formData.image}
+                alt="preview"
+                style={{ width: "120px", marginTop: "10px" }}
+              />
+            )}
+
+            <button type="submit">
+              {isSubmitting ? "Đang lưu..." : "Lưu"}
             </button>
-            <button type="button" onClick={onClose}>Hủy</button>
-          </div>
           </div>
         </form>
       </div>

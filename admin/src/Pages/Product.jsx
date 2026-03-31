@@ -1,188 +1,184 @@
-import React, { useState, useEffect } from "react";
-import axios from "axios";
+import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import "../Style/Product.css";
+
 import AddProduct from "../Components/AddProduct";
+import {
+  getProducts,
+  deleteProduct,
+} from "../services/productService";
 
 const Product = () => {
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [editingProduct, setEditingProduct] = useState(null);
   const [products, setProducts] = useState([]);
-  const [filter, setFilter] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("Tất cả");
-  const [isSaving, setIsSaving] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [showForm, setShowForm] = useState(false);
+  const [editingProduct, setEditingProduct] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [deletingId, setDeletingId] = useState(null);
 
-  const API_BASE = "http://localhost:5000/api/products";
-
-  // Lấy danh sách sản phẩm
-  useEffect(() => { fetchProducts(); }, []);
-
+  // 📥 Load sản phẩm
   const fetchProducts = async () => {
-  try {
-    const res = await axios.get(API_BASE);
-    console.log(" Response data:", res.data);
-    setProducts(
-      Array.isArray(res.data)
-        ? res.data.map((p) => ({
-            id: p.id,
-            name: p.name,
-            category: p.category,
-            price: p.price,
-            description: p.description,
-            images: p.images || [],
-          }))
-        : []
-    );
-  } catch (err) {
-    console.error(" AxiosError:", err.message);
-    if (err.response) {
-      console.error("➡️ Status:", err.response.status);
-      console.error("➡️ Data:", err.response.data);
-    } else if (err.request) {
-      console.error("➡️ Request:", err.request);
-    } else {
-      console.error("➡️ Message:", err.message);
-    }
-  }
-};
-
-  const handleSaveProduct = async (formObj) => {
-    if (isSaving) return;
-    setIsSaving(true);
-
-    //  Hiển thị tiến trình lưu
-    toast.loading("Đang lưu sản phẩm...", { id: "saving" });
-
-    //  Tạo sản phẩm tạm để hiển thị Optimistic UI
-    const tempId = "temp-" + Date.now();
-    const tempProduct = {
-      ...formObj,
-      id: tempId,
-      images: formObj.images.map((img) =>
-        typeof img === "string" ? img : img.preview
-      ),
-      isTemp: true,
-    };
-    setProducts((prev) => [...prev, tempProduct]);
-
     try {
-      const fd = new FormData();
-      fd.append("name", formObj.name);
-      fd.append("category", formObj.category);
-      fd.append("price", formObj.price);
-      fd.append("description", formObj.description);
-      fd.append("color", formObj.color || "");
-      fd.append("material", formObj.material || "");
-      fd.append("size", formObj.size || "");
-
-      (formObj.images || []).forEach((img) => {
-        if (typeof img === "object" && img.file) fd.append("images", img.file);
-      });
-
-      const existing = (formObj.images || []).filter((img) => typeof img === "string");
-      fd.append("existingImages", JSON.stringify(existing));
-
-      let res;
-      if (formObj.id) {
-        res = await axios.put(`${API_BASE}/${formObj.id}`, fd, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
-        toast.success(" Cập nhật sản phẩm thành công", { id: "saving" });
-        setProducts((prev) =>
-          prev.map((p) => (p.id === formObj.id ? res.data : p))
-        );
-      } else {
-        res = await axios.post(API_BASE, fd, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
-
-        toast.success(" Thêm sản phẩm thành công", { id: "saving" });
-        setProducts((prev) =>
-          prev.map((p) => (p.id === tempId ? res.data : p))
-        );
-      }
-
-      setShowAddModal(false);
-      setEditingProduct(null);
+      setLoading(true);
+      const data = await getProducts();
+      setProducts(data);
     } catch (err) {
-      console.error(" Lỗi lưu:", err);
-      toast.error("Không thể lưu sản phẩm", { id: "saving" });
-      // Xóa sản phẩm tạm nếu lỗi
-      setProducts((prev) => prev.filter((p) => p.id !== tempId));
+      console.error(err);
+      toast.error("Không thể tải sản phẩm");
     } finally {
-      setIsSaving(false);
+      setLoading(false);
     }
   };
 
+  useEffect(() => {
+    fetchProducts();
+  }, []);
 
-  const handleDelete = async (id) => {
-    if (!window.confirm("Bạn có chắc muốn xóa sản phẩm này không?")) return;
-    try {
-      await axios.delete(`${API_BASE}/${id}`);
-      setProducts((prev) => prev.filter((p) => p.id !== id));
-      toast.success("🗑 Xóa sản phẩm thành công");
-    } catch (err) {
-      console.error("Lỗi xóa:", err);
-      toast.error("Không thể xóa sản phẩm");
-    }
-  };
-
-  const filteredProducts = products.filter(
-    (p) =>
-      p.name.toLowerCase().includes(filter.toLowerCase()) &&
-      (categoryFilter === "Tất cả" || p.category === categoryFilter)
+  // 🔍 SEARCH
+  const filteredProducts = products.filter((p) =>
+    p.name?.toLowerCase().includes(searchTerm.toLowerCase())
   );
+
+  // 🗑️ XOÁ
+  const handleDelete = async (id) => {
+    if (!window.confirm("Bạn có chắc muốn xoá sản phẩm này?")) return;
+
+    try {
+      setDeletingId(id);
+      await deleteProduct(id);
+      toast.success("Đã xoá sản phẩm");
+      fetchProducts();
+    } catch (err) {
+      console.error(err);
+      toast.error("Xoá thất bại");
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   return (
     <div className="product-container">
+
+      {/* HEADER */}
       <div className="product-header">
-        <h4>Quản lý sản phẩm</h4>
-        <button onClick={() => { setEditingProduct(null); setShowAddModal(true); }}>
-          ➕ Thêm sản phẩm
-        </button>
+        <h3>Quản lý sản phẩm</h3>
+
+        <div style={{ display: "flex", gap: "10px" }}>
+          {/* SEARCH */}
+          <input
+            type="text"
+            placeholder="🔍 Tìm sản phẩm..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            style={{
+              padding: "6px 10px",
+              borderRadius: "6px",
+              border: "1px solid #ccc",
+            }}
+          />
+
+          <button
+            onClick={() => {
+              setEditingProduct(null);
+              setShowForm(true);
+            }}
+          >
+            ➕ Thêm sản phẩm
+          </button>
+        </div>
       </div>
 
-      <div className="product-filter">
-        <input placeholder=" Tìm sản phẩm..." value={filter} onChange={(e) => setFilter(e.target.value)} />
-        <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-          <option>Tất cả</option>
-          {["Thiết bị nhà bếp","Máy lọc không khí","Đèn & chiếu sáng","Dụng cụ vệ sinh","Đồ dùng phòng tắm","Đồ điện gia dụng nhỏ","Chăm sóc cá nhân","Thiết bị giặt sấy","Gia dụng thông minh","Nội thất & trang trí"].map(cat => (
-            <option key={cat}>{cat}</option>
-          ))}
-        </select>
-      </div>
-
-      {filteredProducts.length === 0 ? (
-        <p className="no-data">Không tìm thấy sản phẩm nào.</p>
+      {/* LOADING */}
+      {loading ? (
+        <p>Đang tải sản phẩm...</p>
+      ) : filteredProducts.length === 0 ? (
+        <p>Không tìm thấy sản phẩm</p>
       ) : (
         <table className="product-table">
+          <thead>
+            <tr>
+              <th>Tên</th>
+              <th>Danh mục</th>
+              <th>Giá</th>
+              <th>Số lượng</th> {/* 🔥 */}
+              <th>Cấu hình</th>
+              <th>Hành động</th>
+            </tr>
+          </thead>
+
           <tbody>
-            {filteredProducts.map((p) => (
-              <tr key={p.id}>
-                <td>
-                  {p.images[0] ? (
-                    <img src={p.images[0]} alt={p.name} className="product-img" />
-                  ) : (
-                    <div className="no-img">Không có ảnh</div>
-                  )}
-                </td>
-                <td>{p.name}</td>
-                <td>{p.category}</td>
-                <td>{p.price.toLocaleString()} ₫</td>
-                <td>
-                  <button onClick={() => { setEditingProduct(p); setShowAddModal(true); }}>✏️ Sửa</button>
-                  <button className="danger" onClick={() => handleDelete(p.id)}>🗑 Xóa</button>
-                </td>
-              </tr>
-            ))}
+            {filteredProducts.map((p) => {
+              const quantity = p.quantity ?? 0; // 🔥 tránh undefined
+
+              return (
+                <tr key={p.id}>
+                  <td>{p.name}</td>
+                  <td>{p.category}</td>
+                  <td>{Number(p.price).toLocaleString()} ₫</td>
+
+                  {/* 🔥 HIỂN THỊ SỐ LƯỢNG */}
+                  <td>
+                    {quantity > 0 ? (
+                      <span style={{ color: "green", fontWeight: "bold" }}>
+                        {quantity}
+                      </span>
+                    ) : (
+                      <span style={{ color: "red", fontWeight: "bold" }}>
+                        Hết hàng
+                      </span>
+                    )}
+                  </td>
+
+                  <td>
+                    <div>RAM: {p.ram || "—"}</div>
+                    <div>Chip: {p.chip || "—"}</div>
+                    <div>ROM: {p.storage || "—"}</div>
+                  </td>
+
+                  <td>
+                    <button
+                      onClick={() => {
+                        setEditingProduct(p);
+                        setShowForm(true);
+                      }}
+                    >
+                      ✏️ Sửa
+                    </button>
+
+                    <button
+                      className="danger"
+                      disabled={deletingId === p.id}
+                      onClick={() => handleDelete(p.id)}
+                    >
+                      {deletingId === p.id
+                        ? "Đang xoá..."
+                        : "🗑️ Xoá"}
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}
 
-      {showAddModal && (
-        <div className="addproduct-backdrop" onClick={() => setShowAddModal(false)}>
-          <div className="addproduct-wrapper" onClick={(e) => e.stopPropagation()}>
-            <AddProduct onSave={handleSaveProduct} onClose={() => setShowAddModal(false)} product={editingProduct} />
+      {/* MODAL */}
+      {showForm && (
+        <div
+          className="modal-overlay"
+          onClick={() => setShowForm(false)}
+        >
+          <div
+            className="modal-content"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <AddProduct
+              product={editingProduct}
+              onClose={() => {
+                setShowForm(false);
+                fetchProducts();
+              }}
+            />
           </div>
         </div>
       )}

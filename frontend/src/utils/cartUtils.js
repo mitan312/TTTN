@@ -1,6 +1,6 @@
 // src/utils/cartUtils.js
 
-const CART_KEY = "wehome_cart";
+const CART_KEY = "berrygold_cart";
 
 /** Lấy giỏ hàng */
 export const getCart = () => {
